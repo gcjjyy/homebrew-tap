@@ -1,6 +1,6 @@
 cask "babydeer" do
-  version "0.4.3"
-  sha256 "2c8e313dcfe03c33260dc7619eeeb0062c1945c1fee751583f05bfbfbb99c6e2"
+  version "1.0.0"
+  sha256 "1eac6e20af03e84e560d7ad0008b7d68650469b3129c5305cb688de4b8bd35d7"
 
   url "https://github.com/gcjjyy/babydeer/releases/download/v#{version}/BabyDeer_#{version}_universal.dmg"
   name "Baby Deer"
