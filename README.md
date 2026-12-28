@@ -43,22 +43,27 @@ Both apps lack Apple notarization. macOS may block the first launch.
 
 ## Move from an older tap · 기존 탭에서 옮기기
 
-If you previously installed from `gcjjyy/babydeer` or `gcjjyy/doogie`, quit the
-app and reinstall it from this tap once. Run only the reinstall command for
-the app you already have. This keeps your preferences.
+Quit the apps and add the shared tap with the first line. Run the reinstall
+line for each app you installed from an individual tap. These commands skip
+the deleted repositories during the move and keep your preferences.
 
-기존 개별 탭에서 설치했다면 앱을 종료하고 아래 두 줄을 먼저 실행하세요.
+기존 개별 탭으로 설치했다면 앱을 종료하고 첫 줄로 통합 탭을 등록하세요.
+아래 두 줄 중 설치한 앱에 해당하는 명령만 한 번 실행하세요. 삭제된 저장소에 접근하지
+않도록 이 명령을 실행하는 동안만 자동 업데이트를 건너뛰어요. 앱의 설정은 유지돼요.
 
 ```sh
-brew update
-brew tap gcjjyy/tap
+HOMEBREW_NO_AUTO_UPDATE=1 brew tap gcjjyy/tap
+HOMEBREW_NO_AUTO_UPDATE=1 brew reinstall --cask gcjjyy/tap/babydeer
+HOMEBREW_NO_AUTO_UPDATE=1 brew reinstall --cask gcjjyy/tap/doogie-mac
 ```
 
-설치된 앱에 해당하는 명령만 한 번 실행하세요. 기존 설정은 유지돼요.
+After reinstalling, remove the retired taps. Do not use `--force`.
+재설치가 끝나면 이전 탭을 정리하세요. `--force`를 쓰면 앱이 삭제될 수 있어요.
 
 ```sh
-brew reinstall --cask gcjjyy/tap/babydeer
-brew reinstall --cask gcjjyy/tap/doogie-mac
+for tap in gcjjyy/babydeer gcjjyy/doogie; do
+  if brew tap | grep -qx "$tap"; then brew untap "$tap"; fi
+done
 ```
 
 ## Update or remove · 업데이트와 제거
