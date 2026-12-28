@@ -1,0 +1,38 @@
+name: Verify and install casks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Check for stable updates
+        type: choice
+        options: [all, babydeer, doogie-mac]
+        default: all
+  schedule:
+    - cron: '17 2,14 * * *'
+
+permissions:
+  contents: read
+
+concurrency: tap-releases
+
+jobs:
+  babydeer:
+    if: github.ref == 'refs/heads/main' && inputs.target != 'doogie-mac'
+    permissions:
+      contents: write
+      attestations: read
+    uses: ./.github/workflows/cask.yml
+    with:
+      cask: babydeer
+
+  doogie-mac:
+    if: github.ref == 'refs/heads/main' && inputs.target != 'babydeer'
+    permissions:
+      contents: write
+      attestations: read
+    uses: ./.github/workflows/cask.yml
+    with:
+      cask: doogie-mac

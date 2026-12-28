@@ -1,0 +1,118 @@
+name: Verify and install one cask
+
+on:
+  workflow_call:
+    inputs:
+      cask:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CASK: ${{ inputs.cask }}
+
+jobs:
+  verify:
+    permissions:
+      contents: read
+      attestations: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      baseline: ${{ steps.sync.outputs.baseline }}
+      version: ${{ steps.sync.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts
+      - name: Verify the current pin on push or prepare a stable update
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "baseline=$(sha256sum "Casks/$CASK.rb" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            python3 scripts/sync.py "$CASK" --check
+          else
+            python3 scripts/sync.py "$CASK"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.sync.outputs.version
+        with:
+          name: candidate-${{ inputs.cask }}
+          path: Casks/${{ inputs.cask }}.rb
+          if-no-files-found: error
+          retention-days: 3
+
+  install:
+    needs: verify
+    if: github.event_name != 'schedule' || needs.verify.outputs.version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, arch: arm64}
+          - {os: macos-15-intel, arch: x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.verify.outputs.version
+        with:
+          name: candidate-${{ inputs.cask }}
+          path: Casks
+      - name: Install the published cask and upgrade if an update is available
+        env:
+          BASELINE: ${{ needs.verify.outputs.baseline }}
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          brew install --cask "gcjjyy/tap/$CASK"
+          file="$(brew --repository gcjjyy/tap)/Casks/$CASK.rb"
+          test "$(shasum -a 256 "$file" | cut -d' ' -f1)" = "$BASELINE"
+          if ! cmp -s "Casks/$CASK.rb" "$file"; then
+            cp "Casks/$CASK.rb" "$file"
+            brew upgrade --cask "gcjjyy/tap/$CASK"
+          fi
+      - name: Check installed files and removal
+        run: bash scripts/smoke.sh "$CASK"
+
+  publish:
+    needs: [verify, install]
+    if: needs.verify.outputs.version
+    # Independent jobs can both succeed in one run. Serialize only the pushes,
+    # taking the current main each time so the second commit includes the first.
+    concurrency: publish-tap-cask
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Refuse to overwrite a newer edit to this cask
+        env:
+          BASELINE: ${{ needs.verify.outputs.baseline }}
+        run: test "$(sha256sum "Casks/$CASK.rb" | cut -d' ' -f1)" = "$BASELINE"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-${{ inputs.cask }}
+          path: Casks
+      - name: Publish the tested cask
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "Casks/$CASK.rb"
+          git commit -m "Update $CASK to $VERSION"
+          git push origin HEAD:main
